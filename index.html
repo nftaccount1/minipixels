@@ -479,11 +479,11 @@
       </div>
       <div class="step">
         <div class="step-num">2</div>
-        <div class="step-text">Retweet <a href="https://x.com/MiniPixelsNFT/status/2063656900093481393?s=20" target="_blank">this Tweet</a> with your EVM wallet address.</div>
+        <div class="step-text">Quote tweet <a href="https://x.com/MiniPixelsNFT/status/2063656900093481393?s=20" target="_blank">this Tweet</a> and include your EVM wallet address in the quote.</div>
       </div>
       <div class="step">
         <div class="step-num">3</div>
-        <div class="step-text">Paste the link to your retweet below and submit.</div>
+        <div class="step-text">Paste the link to your quote tweet below and submit.</div>
       </div>
     </div>
 
@@ -495,7 +495,7 @@
     </div>
 
     <div class="field">
-      <label for="tweet">Link to Your Retweet</label>
+      <label for="tweet">Link to Your Quote Tweet</label>
       <input type="text" id="tweet" placeholder="https://x.com/yourhandle/status/123456789">
     </div>
 
@@ -616,7 +616,7 @@ function isValidTweetUrl(url) {
 
   // Must be a newer tweet than the original post
   if (BigInt(tweetId) <= BigInt(ORIGINAL_TWEET_ID)) {
-    return { ok: false, reason: 'That looks like the original tweet, not your retweet. Paste YOUR retweet link.' };
+    return { ok: false, reason: 'That looks like the original tweet, not your quote tweet. Paste YOUR quote tweet link.' };
   }
 
   return { ok: true, tweetId };
@@ -668,9 +668,9 @@ async function verifyTweet(tweetUrl) {
       const data = await res.json();
       const tweetText = (data?.data?.text || '').toLowerCase();
 
-      // Check the tweet mentions @MiniPixelsNFT
-      if (!tweetText.includes('minipixelsnft')) {
-        return { ok: false, reason: 'Your tweet must mention @MiniPixelsNFT.' };
+      // Check the quote tweet contains a wallet address (0x + 40 hex chars)
+      if (!/0x[0-9a-f]{40}/i.test(tweetText)) {
+        return { ok: false, reason: 'Your quote tweet must include your EVM wallet address.' };
       }
 
       return { ok: true };
@@ -701,7 +701,7 @@ document.getElementById('submitBtn').addEventListener('click', async function() 
 
   // Tweet URL — regex check first (instant)
   if (!tweet) {
-    showToast('Paste your retweet link.', true); return;
+    showToast('Paste your quote tweet link.', true); return;
   }
   const urlCheck = isValidTweetUrl(tweet);
   if (!urlCheck.ok) {
@@ -763,7 +763,7 @@ document.getElementById('submitBtn').addEventListener('click', async function() 
 });
 
 // ── Check Wallet ─────────────────────────────────────────────
-document.getElementById('checkBtn').addEventListener('click', function() {
+document.getElementById('checkBtn').addEventListener('click', async function() {
   const wallet = document.getElementById('checkWallet').value.trim();
   if (!wallet) {
     showToastCheck('Enter your EVM wallet address.', true); return;
@@ -771,10 +771,25 @@ document.getElementById('checkBtn').addEventListener('click', function() {
   if (!isValidWallet(wallet)) {
     showToastCheck('Invalid wallet — must be 0x followed by 40 hex characters.', true); return;
   }
-  if (isWalletCached(wallet)) {
-    showToastCheck('✓ This wallet is on the whitelist!', false);
-  } else {
-    showToastCheck('✗ Wallet not found in this browser. If you submitted from another device, you\'re still on the list.', true);
+
+  const btn = document.getElementById('checkBtn');
+  const origText = btn.textContent;
+  btn.textContent = 'Checking…';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch(`${WORKER_URL}/check?wallet=${encodeURIComponent(wallet)}`);
+    const data = await res.json();
+    if (data.found) {
+      showToastCheck('✓ This wallet is on the whitelist!', false);
+    } else {
+      showToastCheck('✗ Wallet not found. Submit your entry first.', true);
+    }
+  } catch (e) {
+    showToastCheck('Network error. Try again.', true);
+  } finally {
+    btn.textContent = origText;
+    btn.disabled = false;
   }
 });
 
